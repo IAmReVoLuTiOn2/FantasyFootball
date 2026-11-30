@@ -55,7 +55,8 @@ ESPN. Run `update.bat` after the week ends to refresh the stories and the rest o
 | Odds | Spreads, moneylines and totals; title futures; playoff, bye, seed and last-place odds |
 | Playoff Picture | Current or projected bracket; each team's odds with a win vs. loss, "root for" guide |
 | Playoff Machine | Pick winners of remaining games and watch odds update live; what each team needs (must-happen results, "clinches if" combinations, win-out status); every possible playoff field ranked most to least likely |
-| History | Champions, all-time standings, record book, head-to-head matrix, past seasons |
+| Season pages | A full recap for every season: how the title was won (or the race so far), how the regular season unfolded, games of the year, season awards, and a write-up for every team |
+| History | Season recap cards, champions, all-time standings, record book, head-to-head matrix, past seasons |
 | Team pages | Season schedule and results, odds chart over the season, year-by-year history, rivalries |
 
 ## How the numbers work
@@ -78,6 +79,7 @@ ESPN. Run `update.bat` after the week ends to refresh the stories and the rest o
 - `ffl/model.py`: standings, ratings, lines, simulations, clinch math, power rankings
 - `ffl/history.py`: franchise history, head-to-head and records
 - `ffl/stories.py`: all the writing templates
+- `ffl/recap.py`: full season recaps (season in review / season so far, games of the year, awards, team capsules)
 - `ffl/site.py`, `ffl/style.css`: page layouts and styling
 - `ffl/sample.py`: the made-up demo league
 
@@ -93,6 +95,9 @@ playoff game" are applied in the simulations and the bracket.
 The exact clinch math settles head-to-head and division-record tiebreakers from real results. Points-based
 tiebreakers depend on points not scored yet, so they're treated as undecided; the Playoff Machine can
 optionally assume current point totals hold.
+
+Franchises are tracked by ESPN account. If an owner switches accounts, seasons under the same owner name
+are merged automatically (as long as both accounts never appear in the same season).
 
 Not supported yet: exact clinch scenarios for leagues with divisions (their odds and standings do use the
 division rules).

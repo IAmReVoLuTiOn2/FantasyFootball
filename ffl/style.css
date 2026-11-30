@@ -366,6 +366,25 @@ a.card:hover { border-color: var(--accent); color: inherit; }
 .tbl.lv-odds th:nth-child(2) { text-align: right; }
 .lv-movers a { font-weight: 600; }
 
+/* season recaps */
+.recap .rc-h { font: 600 20px/1.2 var(--head); text-transform: uppercase; letter-spacing: .03em; margin: 22px 0 8px;
+  font-family: var(--head); }
+.recap .body > .rc-h:first-child { margin-top: 4px; }
+.rc-games { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
+.rc-games dt { font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); padding-top: 4px; }
+.rc-games dd { margin: 0; }
+.rc-cap-top { display: flex; align-items: center; gap: 12px; }
+.rc-cap-top > div { flex: 1; min-width: 0; }
+.rc-cap-top .dim { font-size: 13px; }
+.rc-stats { font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+.rc-cap p { margin: 0; font: 15px/1.55 var(--serif); }
+.recap-card { display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--accent); }
+.recap-card .yr { font: 700 26px var(--head); }
+.recap-card h3 { font: 600 19px/1.2 var(--head); margin: 0; }
+.recap-sub { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.recap-card .more { margin-top: auto; }
+@media (max-width: 600px) { .rc-games { grid-template-columns: 1fr; gap: 2px; } .rc-games dd { margin-bottom: 8px; } }
+
 /* tiebreakers */
 .tb-steps { margin: 0 0 10px; padding-left: 22px; font-size: 15px; }
 .tb-steps li { padding: 4px 0; }

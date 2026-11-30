@@ -184,6 +184,10 @@ class Season:
     def multi_div(self):
         return len(self.divisions) > 1
 
+    def weeks_in(self, week):
+        """How many NFL weeks a matchup period covers (playoff rounds can be two weeks long)."""
+        return self.round_len.get(week - self.reg_weeks, 1) if week > self.reg_weeks else 1
+
     @property
     def latest_reg_week(self):
         return min(self.last_played_week, self.reg_weeks)
@@ -308,4 +312,28 @@ def build_league(raws, sample=False):
     seasons = [s for s in seasons if s.teams]
     if not seasons:
         raise FetchError('No usable seasons found.')
+    merge_owner_accounts(seasons)
     return League(name=seasons[-1].name, seasons=seasons, sample=sample)
+
+
+def merge_owner_accounts(seasons):
+    """Treat ESPN accounts with the same owner name as one franchise (someone who switched accounts),
+    as long as those accounts never appear in the same season. The newest account id is kept."""
+    by_name = {}
+    for S in seasons:
+        for t in S.teams:
+            by_name.setdefault(t.owner.strip().lower(), {}).setdefault(t.owner_id, set()).add(S.year)
+    alias = {}
+    for accounts in by_name.values():
+        if len(accounts) < 2:
+            continue
+        years = [y for ys in accounts.values() for y in ys]
+        if len(years) != len(set(years)):          # two accounts in one season: different people
+            continue
+        keep = max(accounts, key=lambda a: max(accounts[a]))
+        for a in accounts:
+            if a != keep:
+                alias[a] = keep
+    for S in seasons:
+        for t in S.teams:
+            t.owner_id = alias.get(t.owner_id, t.owner_id)

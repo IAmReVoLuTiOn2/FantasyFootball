@@ -763,17 +763,53 @@ def page_history(ctx):
         rows += f'<tr><th class="rowh">{badge(a.team, "sm")}<a href="{team_href(a.team)}">{esc(a.first)}</a></th>{cells}</tr>'
     body += section('Head-to-head matrix', f'<div class="tbl-wrap"><table class="tbl matrix"><thead><tr><th></th>{head}</tr></thead>'
                     f'<tbody>{rows}</tbody></table></div><p class="note">Read across: the row owner’s record against the column owner, playoffs included.</p>')
-    seasons = ''.join(f'<a href="season-{s.year}.html">{s.year}</a>' for s in reversed(L.seasons))
-    body += section('Seasons', f'<div class="pills">{seasons}</div>')
+    body += section('Season recaps', f'<div class="cards three">{recap_cards(ctx)}</div>')
     return layout(ctx, 'History', body, 'history')
+
+
+def recap_cards(ctx):
+    out = ''
+    for S in reversed(ctx.L.seasons):
+        rc = ctx.recaps.get(S.year)
+        if S.complete:
+            C = S.by_id[S.champion]
+            sub = f'{badge(C, "sm")}<span>\U0001F3C6 {esc(C.name)}</span>'
+        else:
+            sub = f'<span class="chip live">In progress</span><span class="dim">through Week {S.latest_reg_week}</span>'
+        head = rc.headline if rc else f'{S.year} season'
+        out += (f'<a class="card recap-card" href="season-{S.year}.html"><div class="yr">{S.year}</div>'
+                f'<h3>{head}</h3><div class="recap-sub">{sub}</div><span class="more">Read the recap →</span></a>')
+    return out
+
+
+def recap_html(rc):
+    secs = ''.join(f'<h2 class="rc-h">{title}</h2>' + ''.join(f'<p>{p}</p>' for p in paras) for title, paras in rc.sections)
+    if rc.games:
+        secs += ('<h2 class="rc-h">Games of the year</h2><dl class="rc-games">' +
+                 ''.join(f'<dt>{label}</dt><dd>{text}</dd>' for label, text in rc.games) + '</dl>')
+    awards = ''.join(f'<div class="award"><small>{a}</small><div>{badge(t, "sm")}<a href="{team_href(t)}">{esc(t.name)}</a></div>'
+                     f'<span class="dim">{esc(v)}</span></div>' for a, t, v in rc.awards)
+    caps = ''.join(f'<div class="card rc-cap"><div class="rc-cap-top">{badge(c.team, "lg")}<div><a class="pr-name" '
+                   f'href="{team_href(c.team)}">{esc(c.team.name)}</a><div class="dim">{esc(c.team.owner)}</div></div>'
+                   f'<span class="chip{" good" if "Champion" in c.tag else ""}">{c.tag}</span></div>'
+                   f'<div class="rc-stats">{c.stats}</div><p>{c.text}</p></div>' for c in rc.capsules)
+    return (f'<article class="story lead recap"><div class="dek">{rc.dek}</div><h1>{rc.headline}</h1>'
+            f'<div class="byline">By {esc(rc.byline)}</div><div class="body">{secs}</div></article>'
+            + section('Season awards' if rc.complete else 'Awards so far', f'<div class="awards">{awards}</div>')
+            + section('Team by team', f'<div class="cards two">{caps}</div>'))
 
 
 def page_season(ctx, S):
     L, H = ctx.L, ctx.H
-    body = f'<h1 class="page-h">{S.year} season</h1>'
-    story = stories.season_story(L, H, S)
-    if story:
-        body += article(story, lead=True)
+    others = ''.join(f'<a href="season-{s.year}.html" class="{"on" if s is S else ""}">{s.year}</a>' for s in reversed(L.seasons))
+    body = f'<div class="pills">{others}</div><h1 class="page-h">{S.year} season</h1>'
+    rc = ctx.recaps.get(S.year)
+    if rc:
+        body += recap_html(rc)
+    else:
+        story = stories.season_story(L, H, S)
+        if story:
+            body += article(story, lead=True)
     if S.reg_done:
         body += section('Playoff bracket', bracket(S, seeded_teams(S)))
     st = model.standings(S)
@@ -817,6 +853,12 @@ def build(L, out_dir, log=print):
              focus_week=S.last_played_week or S.next_week,
              built=datetime.datetime.now().strftime('%b %d, %Y %I:%M %p'))
     ctx.ticker = ticker(ctx)
+    from . import recap
+    ctx.recaps = {}
+    for s in L.seasons:
+        rc = recap.season_recap(L, H, s, sim if s is S else None)
+        if rc:
+            ctx.recaps[s.year] = rc
 
     os.makedirs(out_dir, exist_ok=True)
     for name in os.listdir(out_dir):
