@@ -452,7 +452,7 @@
         function btn(side, ti, p) {
           var cls = pk === 0 ? '' : (pk === side ? ' on' : ' off');
           return '<button type="button" class="pm-t' + cls + '" data-g="' + i + '" data-s="' + side + '">' + tbadge(ti) +
-            '<span class="nm">' + esc(team(ti).name) + '</span><span class="pr">' + Math.round(p * 100) + '%</span></button>';
+            '<span class="nm">' + esc(team(ti).name) + '</span><span class="wp">' + Math.round(p * 100) + '%</span></button>';
         }
         html += '<div class="pm-game">' + btn(2, g.a, 1 - g.p) + '<span class="pm-at">@</span>' + btn(1, g.h, g.p) + '</div>';
       });

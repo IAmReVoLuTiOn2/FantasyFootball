@@ -46,6 +46,7 @@ def layout(ctx, title, body, active=''):
   <div class="mast-meta">{status}</div>
 </div></header>
 <nav class="nav"><div class="wrap nav-in">{links}</div></nav>
+<script>(function(){{var n=document.querySelector('.nav-in'),a=n&&n.querySelector('a.on');if(a&&a.offsetLeft+a.offsetWidth>n.clientWidth-32)n.scrollLeft=a.offsetLeft-16;}})();</script>
 {ctx.ticker}
 <main class="wrap">
 {body}
@@ -364,7 +365,7 @@ def _line_card(S, p):
         pr = ln.p_home if tid == g.home else 1 - ln.p_home
         sp = f'−{f1(ln.spread)}' if tid == ln.fav and ln.spread else (f'+{f1(ln.spread)}' if ln.spread else 'PK')
         rows += (f'<div class="ln-row">{badge(t, "sm")}<a href="{team_href(t)}">{esc(t.name)}</a>'
-                 f'<span class="sp">{sp}</span><span class="ml">{ml}</span><span class="pr">{pct(pr)}</span></div>')
+                 f'<span class="sp">{sp}</span><span class="ml">{ml}</span><span class="wp">{pct(pr)}</span></div>')
     gotw = '<span class="pill">Game of the Week</span>' if p.gotw else ''
     link = (f'<a class="ln-more" href="week-{g.week}.html#g{g.id}">Preview →</a>'
             if g.week == S.next_week else '')

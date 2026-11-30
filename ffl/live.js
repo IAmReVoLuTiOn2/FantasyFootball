@@ -122,8 +122,13 @@
       'Updated ' + updatedText(data) + tail;
   }
 
+  function setHelp(visible) {
+    var h = $('lv-help');      // replaced once scores render
+    if (h) h.hidden = !visible;
+  }
+
   function show(d) {
-    $('lv-help').hidden = true;
+    setHelp(false);
     $('lv-error').innerHTML = d.error ? '<div class="lv-err">Couldn’t refresh from ESPN: ' + esc(d.error) +
       (d.games ? ' Showing the last scores that loaded.' : '') + '</div>' : '';
     if (d.games) { data = d; render(); }
@@ -146,7 +151,13 @@
       : getJSON('/api/live' + (force ? '?force=1' : '')).then(function (d) { source = 'server'; return d; })
           .catch(function () { return getJSON(staticUrl).then(function (d) { source = 'static'; return d; }); });
     attempt.then(show).catch(function () {
-      $('lv-help').hidden = false;
+      if (data) {
+        // already showing scores: keep them, say so, and try again later
+        $('lv-status').innerHTML = 'Updated ' + updatedText(data) + ' · couldn’t refresh, retrying';
+        timer = setTimeout(function () { load(false); }, POLL_MS);
+        return;
+      }
+      setHelp(true);
       $('lv-status').textContent = 'Not connected';
     });
   }
@@ -154,7 +165,7 @@
   $('lv-refresh').addEventListener('click', function () { load(true); });
   tick = setInterval(setStatus, 1000);
   if (location.protocol === 'file:') {
-    $('lv-help').hidden = false;
+    setHelp(true);
     $('lv-status').textContent = 'Not connected';
   } else {
     load(false);
