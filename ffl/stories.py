@@ -76,6 +76,10 @@ HEAD = {
     'advance': ['{Wn} beat {Ln}, advance to the {next_round}', '{Wn} end {Ln}’s season',
                 '{Wn} move on with {ws}-{ls} win over {Ln}'],
     'consolation': ['{Wn} beat {Ln} in consolation play'],
+    'lastplace': ['{Ln} lose the last-place game, and the league', '{Ln} are the {year} league loser',
+                  '{Wn} escape as {Ln} take the {year} loser title'],
+    'ladder': ['{Wn} climb out of the loser-bracket cellar', '{Ln} sink deeper in the loser bracket',
+               '{Wn} beat {Ln} in the loser bracket'],
     'tie': ['{Wn} and {Ln} play to a tie'],
 }
 
@@ -120,6 +124,14 @@ LEAD = {
         lambda c: f'{c.L}’s season is over. {c.W} ended it {c.ws}-{c.ls} in the {c.round}.',
     ],
     'consolation': [lambda c: f'In consolation play, {c.W} beat {c.L} {c.ws}-{c.ls}.'],
+    'lastplace': [
+        lambda c: f'{c.L} are the {c.year} league loser. They lost the last-place game to {c.W}, {c.ws}-{c.ls}, and the punishment is theirs.',
+        lambda c: f'It’s official: {c.Lo} owns the {c.year} league loser title after {c.L} fell to {c.W} {c.ws}-{c.ls} in the last-place game.',
+    ],
+    'ladder': [
+        lambda c: f'{c.W} beat {c.L} {c.ws}-{c.ls} in the loser bracket. {c.ladder_note}',
+        lambda c: f'Loser bracket, {c.round_label}: {c.W} {c.ws}, {c.L} {c.ls}. {c.ladder_note}',
+    ],
     'tie': [lambda c: f'Nobody won. {c.W} and {c.L} finished tied at {c.ws}, which pleases exactly no one.'],
 }
 
@@ -152,7 +164,27 @@ def game_ctx(L, H, S, g, before=None, after=None, clin=None):
     week_scores = sorted((x for gg in S.week_games(g.week, True) for x in (gg.hs, gg.as_)), reverse=True)
     st = model.standings_map(S, min(g.week, S.reg_weeks))
 
-    if g.playoff:
+    ladder_note, round_label = '', ''
+    if g.playoff and g.tier == 'LOSERS_CONSOLATION_LADDER':
+        lad = model.loser_ladder(S, model.bottom_teams(S))
+        rnd = g.week - S.reg_weeks
+        round_label = f'round {rnd}'
+        if lad and lad.last_game is g:
+            kind = 'lastplace'
+        else:
+            kind = 'ladder'
+            ln, wn = esc(S.by_id[lid].name), esc(S.by_id[wid].name)
+            if rnd == 1:
+                ladder_note = f'{wn} move on to the winners’ game; {ln} drop to the losers’ game, one loss from the last-place game.'
+            elif rnd == 2 and lad and any(lbl.startswith('Losers') and x is g for lbl, _, _, x in lad.rounds[1][1]):
+                ladder_note = f'{ln} fall into the last-place game. {wn} are safe and play for 7th.'
+            elif rnd == 2:
+                ladder_note = f'{wn} play for 7th place; {ln} still have to survive the last-place game.'
+            else:
+                ladder_note = f'{wn} take 7th place.'
+    if g.playoff and g.tier == 'LOSERS_CONSOLATION_LADDER':
+        pass                                    # kind set above
+    elif g.playoff:
         kind = ('title' if g.week - S.reg_weeks == S.rounds else 'advance') if g.tier == 'WINNERS_BRACKET' else 'consolation'
     elif tie:
         kind = 'tie'
@@ -183,11 +215,12 @@ def game_ctx(L, H, S, g, before=None, after=None, clin=None):
            top=week_scores and ws == week_scores[0], low=week_scores and ls == week_scores[-1],
            beat=sum(1 for x in week_scores if x < ls) - 0, median=week_scores[len(week_scores) // 2] if week_scores else 0,
            round=S.round_name(g.week) if g.playoff else '', next_round=S.round_name(g.week + 1) if g.playoff else '',
+           ladder_note=ladder_note, round_label=round_label,
            nextW=next_game(wid), nextL=next_game(lid), before=before, after=after, clin=clin)
 
     drama = {'upset': 40 + (0.5 - pw) * 150, 'nailbiter': 25 + (5 - m) * 5, 'blowout': 15 + m / 4,
              'shootout': 18, 'ugly': 8, 'standard': 5, 'title': 300, 'advance': 120,
-             'consolation': 0, 'tie': 30}[kind]
+             'consolation': 0, 'tie': 30, 'lastplace': 150, 'ladder': 12}[kind]
     if before and after and not g.playoff:
         drama += 60 * (abs(after.team[wid].playoff - before.team[wid].playoff)
                        + abs(after.team[lid].playoff - before.team[lid].playoff))
@@ -568,7 +601,16 @@ def storylines(L, H, S, sim, clin):
                 body += f' {tlink(winner)} won the first meeting this season in Week {lg.week}.'
             card('Revenge game' if this_year else 'Rivalry week', f'{esc(A.name)} vs. {esc(B.name)}, round {sr.n + 1}', body)
 
-    if sim and not S.reg_done and played:
+    if sim and not S.complete and played and sim.has_ladder:
+        b = max(S.teams, key=lambda t: sim.team[t.id].loser)
+        p = sim.team[b.id].loser
+        others = [t for t in sorted(S.teams, key=lambda t: -sim.team[t.id].loser) if t.id != b.id
+                  and sim.team[t.id].loser >= 0.05][:2]
+        card('Race to the bottom', f'{esc(b.name)} are the favorite to lose the league',
+             f'{tlink(b)} lose the last-place game in {pct(p)} of simulations ({model.moneyline(p)}). '
+             + (f'Also in the danger zone: ' + ' and '.join(f'{tlink(t)} ({pct(sim.team[t.id].loser)})' for t in others) + '. '
+                if others else '') + 'The punishment committee has been notified.', b)
+    elif sim and not S.reg_done and played:
         b = max(S.teams, key=lambda t: sim.team[t.id].last)
         card('Race to the bottom', f'{esc(b.name)} are the favorite for last place',
              f'{tlink(b)} finish last in {pct(sim.team[b.id].last)} of simulations. The punishment committee '
@@ -609,7 +651,17 @@ def season_story(L, H, S):
         extra.append(f'{tlink(best.team)} had the best regular season at {rec_of(best)} but couldn’t finish the job.')
     top = max(st, key=lambda r: r.pf)
     extra.append(f'{tlink(top.team)} led the league with {f1(top.pf)} points.')
-    extra.append(f'At the other end, {tlink(st[-1].team)} finished last at {rec_of(st[-1])}.')
+    lost = model.league_loser(S)
+    lad = model.loser_ladder(S, model.bottom_teams(S)) if lost else None
+    g6 = lad.last_game if lad else None
+    if lost and g6 and g6.involves(lost.id):
+        opp = S.by_id[g6.other(lost.id)]
+        extra.append(f'At the other end, {tlink(lost)} lost the last-place game to {tlink(opp)}, '
+                     f'{f1(g6.score_of(lost.id))}-{f1(g6.score_of(opp.id))}, and are the {S.year} league loser.')
+    elif lost:
+        extra.append(f'At the other end, {tlink(lost)} are the {S.year} league loser.')
+    else:
+        extra.append(f'At the other end, {tlink(st[-1].team)} finished last at {rec_of(st[-1])}.')
     paras.append(' '.join(extra))
     if RU:
         paras.append(f'{tlink(RU)} were the runners-up.')

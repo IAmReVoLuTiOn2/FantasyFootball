@@ -96,6 +96,14 @@ The exact clinch math settles head-to-head and division-record tiebreakers from 
 tiebreakers depend on points not scored yet, so they're treated as undecided; the Playoff Machine can
 optionally assume current point totals hold.
 
+## League loser
+
+The bottom four teams after the regular season play ESPN's consolation ladder: 7 v 8 and 9 v 10 in
+Week 14, then the Week 14 winners play each other and the losers play each other in Week 15, and the two
+Week 15 losers meet in the last-place game (Weeks 16-17). The loser of that game is the league loser.
+The site shows the loser bracket (projected or actual), league-loser odds and futures, a "League losers"
+wall on the History page, and league losers in each season recap. Real ESPN results are used once played.
+
 Franchises are tracked by ESPN account. If an owner switches accounts, seasons under the same owner name
 are merged automatically (as long as both accounts never appear in the same season).
 

@@ -216,6 +216,43 @@ def bracket(S, seeded):
     return f'<div class="bracket">{html}</div>'
 
 
+def loser_bracket(S, bottom, sim=None):
+    """Render the bottom-four consolation ladder (losers advance; loser of the last-place game loses the league)."""
+    lad = model.loser_ladder(S, bottom)
+    if not lad:
+        return ''
+    n = len(S.teams)
+    seed_of = {t.id: n - len(bottom) + i + 1 for i, t in enumerate(bottom)}
+
+    def side(t, g):
+        if t is None:
+            return '<div class="bk-t tbd">TBD</div>'
+        sc = f'<b>{f1(g.score_of(t.id))}</b>' if g and g.played else ''
+        win = ' win' if g and g.played and g.winner == t.id else ''
+        lose = ' lose' if g and g.played and g.winner and g.winner != t.id else ''
+        odds = (f'<span class="dim lb-odds">{pct(sim.team[t.id].loser)}</span>'
+                if sim and not (g and g.played) and sim.team[t.id].loser is not None else '')
+        return (f'<div class="bk-t{win}{lose}"><span class="seed">{seed_of[t.id]}</span>{badge(t, "sm")}'
+                f'<a href="{team_href(t)}">{esc(t.name)}</a>{sc}{odds}</div>')
+
+    html = ''
+    for rnd, matches in lad.rounds:
+        week = S.reg_weeks + rnd
+        span = S.round_len.get(rnd, 1)
+        when = f'Week {week}' if span == 1 else f'Weeks {week}-{week + span - 1}'
+        boxes = ''.join(f'<div class="bk-m{" lb-last" if label.startswith("Last") else ""}"><div class="lb-label">{label}</div>'
+                        f'{side(a, g)}{side(b, g)}</div>' for label, a, b, g in matches)
+        html += f'<div class="bk-col"><h3>Round {rnd} <span class="dim">· {when}</span></h3>{boxes}</div>'
+    if lad.loser:
+        t = lad.loser
+        html += (f'<div class="bk-col lb-champ"><h3>League loser</h3><div class="bk-m"><div class="bk-t lose">'
+                 f'<span class="trophy">\U0001F6BD</span>{badge(t, "sm")}<a href="{team_href(t)}">{esc(t.name)}</a></div></div></div>')
+    note = ('<p class="note">The bottom four play a consolation ladder: Week 14 winners play each other and losers play '
+            'each other, then the two Round 2 losers meet in the last-place game. Lose that and you’re the league loser.'
+            + (' Percentages are each team’s odds of ending up the league loser.' if sim else '') + '</p>')
+    return f'<div class="bracket loser-bracket">{html}</div>{note}'
+
+
 def seeded_teams(S):
     spots = S.playoff_teams
     if S.reg_done:
@@ -270,6 +307,14 @@ def page_home(ctx):
                        for t in sorted(ctx.sim.team, key=lambda t: -(ctx.sim.team[t].title if S.reg_done else ctx.sim.team[t].playoff + ctx.sim.team[t].title)))
         rail += (f'<div class="rail-box"><h3><a href="odds.html">{"Title odds" if S.reg_done else "Playoff odds"}</a></h3>'
                  f'<ul class="mini odds">{rows}</ul></div>')
+        if ctx.sim.has_ladder:
+            worst = sorted((t for t in ctx.sim.team if ctx.sim.team[t].loser >= 0.005), key=lambda t: -ctx.sim.team[t].loser)[:5]
+            rows = ''.join(f'<li>{badge(S.by_id[t], "sm")}<a href="{team_href(S.by_id[t])}">{esc(S.by_id[t].name)}</a>'
+                           f'{bar(ctx.sim.team[t].loser, "shame")}<span class="num">{pct(ctx.sim.team[t].loser)}</span></li>'
+                           for t in worst)
+            if rows:
+                rail += (f'<div class="rail-box"><h3><a href="playoffs.html#loser-bracket">League loser odds</a></h3>'
+                         f'<ul class="mini odds">{rows}</ul></div>')
     if S.last_played_week:
         aw = stories.week_awards(S, S.last_played_week)
         rows = ''.join(f'<li><small>{a}</small>{badge(t, "sm")}<a href="{team_href(t)}">{esc(t.name)}</a><span class="dim">{v}</span></li>'
@@ -431,11 +476,27 @@ def page_odds(ctx):
         rows += (f'<tr><td>{team_cell(t, False)}</td><td class="num">{status_tag(clin.get(t.id))}{stories.rec_of(st[t.id])}</td>'
                  f'<td class="num">{f1(o.proj_wins)}</td><td class="num"><b>{pct(o.playoff, sure)}</b></td>{delta}'
                  + (f'<td class="num">{pct(o.bye, bool(clin[t.id].bye or clin[t.id].no_bye))}</td>' if sim.byes else '')
-                 + f'<td class="num">{pct(o.title)}</td><td class="num">{pct(o.last)}</td>{cells}</tr>')
+                 + f'<td class="num">{pct(o.title)}</td>'
+                 + (f'<td class="num">{pct(o.loser)}</td>' if sim.has_ladder else '') + f'{cells}</tr>')
     head = ('<tr><th>Team</th><th>Rec</th><th>Proj W</th><th>Playoffs</th>' + ('<th>Δ wk</th>' if prev and not S.reg_done else '')
-            + ('<th>Bye</th>' if sim.byes else '') + f'<th>Title</th><th>Last</th>{seed_head}</tr>')
+            + ('<th>Bye</th>' if sim.byes else '') + '<th>Title</th>'
+            + ('<th title="Chance of losing the last-place game">Loser</th>' if sim.has_ladder else '') + f'{seed_head}</tr>')
     body += section('Playoff odds', f'<div class="tbl-wrap"><table class="tbl odds-tbl"><thead>{head}</thead><tbody>{rows}</tbody></table></div>'
                     f'<p class="note">Seed columns show the chance (%) of finishing in each playoff seed. Based on {sim.n:,} simulations of the rest of the season.</p>')
+    if sim.has_ladder:
+        lt = sorted((t for t in S.teams if sim.team[t.id].loser_bracket and sim.team[t.id].loser_bracket >= 0.0005),
+                    key=lambda t: -sim.team[t.id].loser)
+        lrows = ''.join(
+            f'<tr><td>{team_cell(t, False)}</td><td class="num">{stories.rec_of(st[t.id])}</td>'
+            f'<td class="num">{pct(sim.team[t.id].loser_bracket)}</td><td class="num">{pct(sim.team[t.id].loser_game)}</td>'
+            f'<td class="num"><b>{pct(sim.team[t.id].loser)}</b></td>'
+            f'<td class="num ml">{model.moneyline(sim.team[t.id].loser) if sim.team[t.id].loser >= 0.005 else "OFF"}</td></tr>'
+            for t in lt)
+        body += section('League loser futures', f'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Team</th><th>Rec</th>'
+                        f'<th>Loser bracket</th><th>Last-place game</th><th>League loser</th><th>Moneyline</th></tr></thead>'
+                        f'<tbody>{lrows}</tbody></table></div><p class="note">The bottom four after the regular season play the '
+                        f'loser bracket; whoever loses the last-place game is the league loser. '
+                        f'<a href="playoffs.html#loser-bracket">See the loser bracket</a>.</p>')
     body += section('How the odds work', f'''<div class="prose"><p>Each team gets a rating: its points per week this season, blended with the
 league average as if it had also played {model.PRIOR_GAMES} average games, so a hot start doesn't count for too much. Weekly scores are
 simulated around that rating with the league's actual week-to-week spread ({f1(sim.ratings.sd)} points). Every remaining regular-season game and
@@ -489,6 +550,11 @@ def page_playoffs(ctx):
         body += section('Scenarios', f'<div class="cards two">{cards}</div><p class="note">Clinch and elimination calls are '
                         f'{"exact: every remaining combination of results was checked against the full tiebreaker rules. Head-to-head and division-record tiebreakers are settled from actual results; points-based tiebreakers are treated as able to go either way, since those points haven’t been scored yet" if exact else "conservative until the final few weeks"}. '
                         f'Percentages come from {sim.n:,} simulations that apply every tiebreaker.</p>')
+    bottom = model.bottom_teams(S)
+    if bottom:
+        lb = loser_bracket(S, bottom, sim if not S.complete else None)
+        body += (f'<section class="sec" id="loser-bracket"><div class="sec-h"><h2>Loser bracket'
+                 f'{"" if S.reg_done else ": if the season ended today"}</h2></div>{lb}</section>')
     body += tiebreak_section(S)
     return layout(ctx, 'Playoff Picture', body, 'playoffs')
 
@@ -559,6 +625,7 @@ def machine_data(S):
         'reseed': S.reseed,
         'roundLen': [S.round_len.get(r, 1) for r in range(1, S.rounds + 1)],
         'spots': min(S.playoff_teams, B.n),
+        'ladder': B.n >= min(S.playoff_teams, B.n) + 4,
         'sd': round(R.sd, 3),
         'mu': [round(R.mu[t], 3) for t in ids],
         'w0': B.wins, 'gp0': B.gp, 'pf0': [round(x, 2) for x in B.pf], 'pa0': [round(x, 2) for x in B.pa],
@@ -629,6 +696,7 @@ def page_team(ctx, o):
     cur = next((s for s in o.seasons if s.year == S.year), None)
     t = o.team
     trophies = ''.join(f'<span class="trophy" title="{y} champion">\U0001F3C6 {y}</span>' for y in sorted(o.titles))
+    trophies += ''.join(f'<span class="trophy shame" title="{y} league loser">\U0001F6BD {y}</span>' for y in sorted(o.loser_years))
     body = (f'<div class="team-hero">{badge(t, "xl")}<div><h1>{esc(t.name)}</h1><div class="dim">{esc(o.name)} · '
             f'{len(o.seasons)} season{"s" if len(o.seasons) != 1 else ""} · all-time {record(o.w, o.l, o.t)}</div>'
             f'<div class="trophies">{trophies}</div></div></div>')
@@ -638,6 +706,8 @@ def page_team(ctx, o):
                  ('Points for', f1(r.pf)), ('Rating', f1(model.ratings(S).mu[t.id]))]
         if ctx.sim and not S.complete:
             stats += [('Playoffs', pct(ctx.sim.team[t.id].playoff, _sure(ctx, t.id))), ('Title', pct(ctx.sim.team[t.id].title))]
+            if ctx.sim.has_ladder:
+                stats += [('League loser', pct(ctx.sim.team[t.id].loser))]
         if S.complete:
             stats += [('Finish', _finish(cur))]
         tiles = ''.join(f'<div class="stat"><small>{k}</small><b>{v}</b></div>' for k, v in stats)
@@ -695,6 +765,8 @@ def _finish(s):
         return '<span class="chip good">\U0001F3C6 Champion</span>'
     if s.runner:
         return '<span class="chip">Runner-up</span>'
+    if getattr(s, 'loser', False):
+        return '<span class="chip bad">\U0001F6BD League loser</span>'
     if s.finish:
         return f'{ordinal(s.finish)}' + (' · playoffs' if s.made_playoffs else '')
     if not s.season.complete:
@@ -712,15 +784,23 @@ def page_history(ctx):
     body = '<h1 class="page-h">League history</h1>'
     if champs:
         body += section('Champions', f'<div class="champs">{champs}</div>')
+    shame = ''.join(
+        f'<a class="card champ-card loser-card" href="season-{x.year}.html"><div class="yr">{x.year}</div><div class="cup">\U0001F6BD</div>'
+        f'{badge(x.team, "lg")}<b>{esc(x.team.name)}</b><small>{esc(x.owner.name)}</small>'
+        + (f'<span class="dim">lost to {esc(x.opp.name)} {f1(x.game.score_of(x.team.id))}-{f1(x.game.score_of(x.opp.id))}</span>'
+           if x.game and x.opp else '') + '</a>' for x in H.losers)
+    if shame:
+        body += section('League losers', f'<div class="champs">{shame}</div>')
     rows = ''
     for o in sorted(H.owners.values(), key=lambda o: (-len(o.titles), -o.pct)):
         rows += (f'<tr><td>{team_cell(o.team)}</td><td class="num">{len(o.seasons)}</td><td class="num">{record(o.w, o.l, o.t)}</td>'
                  f'<td class="num">{o.pct:.3f}</td><td class="num">{f1(o.ppg)}</td><td class="num">{o.playoffs}</td>'
                  f'<td class="num">{record(o.pw, o.pl)}</td><td class="num">{"\U0001F3C6" * len(o.titles) or "-"}</td>'
-                 f'<td class="num">{len(o.runner_ups) or "-"}</td><td class="num">{f1(o.avg_finish) if o.avg_finish else "-"}</td></tr>')
+                 f'<td class="num">{len(o.runner_ups) or "-"}</td><td class="num">{"\U0001F6BD" * len(o.loser_years) or "-"}</td>'
+                 f'<td class="num">{f1(o.avg_finish) if o.avg_finish else "-"}</td></tr>')
     body += section('All-time standings', f'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Franchise</th><th>Yrs</th>'
                     f'<th>W-L</th><th>Pct</th><th>PPG</th><th>Playoffs</th><th>Playoff W-L</th><th>Titles</th><th>Runner-up</th>'
-                    f'<th>Avg finish</th></tr></thead><tbody>{rows}</tbody></table></div>')
+                    f'<th>League loser</th><th>Avg finish</th></tr></thead><tbody>{rows}</tbody></table></div>')
 
     R = H.records
 
@@ -812,6 +892,9 @@ def page_season(ctx, S):
             body += article(story, lead=True)
     if S.reg_done:
         body += section('Playoff bracket', bracket(S, seeded_teams(S)))
+        bottom = model.bottom_teams(S)
+        if bottom:
+            body += section('Loser bracket', loser_bracket(S, bottom))
     st = model.standings(S)
     if S.complete:
         fin = sorted(S.teams, key=lambda t: t.final_rank or 99)

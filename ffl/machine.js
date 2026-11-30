@@ -217,11 +217,22 @@
     return { champ: slots[0], finalists: finalists };
   }
 
+  // bottom four: 7v8 & 9v10; winners meet and losers meet; the two round-2 losers play for last place
+  function runLadder(bottom, play) {
+    var seedOf = {};
+    bottom.forEach(function (t, i) { seedOf[t] = i; });
+    function game(a, b, rnd) { var w = play(a, b, rnd, seedOf); return [w, w === a ? b : a]; }
+    var r1 = game(bottom[0], bottom[1], 1), r2 = game(bottom[2], bottom[3], 1);
+    var r3 = game(r1[0], r2[0], 2), r4 = game(r1[1], r2[1], 2);
+    return game(r3[1], r4[1], 3)[1];
+  }
+
   // ------------------------------------------------------------ Monte Carlo with picks
   function simulate() {
     var rand = rngFactory(20261129), gauss = gaussFactory(rand);
     var mu = D.mu, sd = D.sd;
     var po = new Float64Array(N), bye = new Float64Array(N), title = new Float64Array(N), last = new Float64Array(N);
+    var loser = new Float64Array(N);
     var seeds = new Float64Array(N * SP);
     var fields = new Map();
     var base = baseStats(), T = cloneStats(base), hw = new Uint8Array(G);
@@ -256,10 +267,12 @@
       if (!sg) { sg = { n: 0, order: top, mask: Array.prototype.join.call(hw, '') }; f.seedings.set(skey, sg); }
       sg.n++;
       if (SP >= 2) title[runBracket(top, play).champ]++;
+      if (D.ladder) loser[runLadder(order.slice(N - 4), play)]++;
     }
-    var res = { po: [], bye: [], title: [], last: [], seeds: [] };
+    var res = { po: [], bye: [], title: [], last: [], seeds: [], loser: [] };
     for (var x = 0; x < N; x++) {
       res.po.push(po[x] / SIMS); res.bye.push(bye[x] / SIMS); res.title.push(title[x] / SIMS); res.last.push(last[x] / SIMS);
+      res.loser.push(loser[x] / SIMS);
       var row = [];
       for (var y = 0; y < SP; y++) row.push(seeds[x * SP + y] / SIMS);
       res.seeds.push(row);
@@ -484,11 +497,13 @@
         '</div></div></td><td class="num">' + rec + (left[t2] ? ' <span class="dim">(' + left[t2] + ' left)</span>' : '') +
         '</td><td class="num dim">' + D.pf0[t2].toFixed(1) + '</td><td class="num"><b>' + pct(sim.po[t2], sure) + '</b></td>' +
         (BYES ? '<td class="num">' + pct(sim.bye[t2], byeSure) + '</td>' : '') +
-        '<td class="num">' + pct(sim.title[t2]) + '</td><td>' + chip(a) + '</td></tr>';
+        '<td class="num">' + pct(sim.title[t2]) + '</td>' +
+        (D.ladder ? '<td class="num">' + pct(sim.loser[t2]) + '</td>' : '') + '<td>' + chip(a) + '</td></tr>';
     }).join('');
     document.getElementById('pm-table').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Team</th><th>Record</th>' +
       '<th title="Points for so far (a tiebreaker)">PF</th><th>Playoffs</th>' + (BYES ? '<th>Bye</th>' : '') +
-      '<th>Title</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<th>Title</th>' + (D.ladder ? '<th title="Chance of losing the last-place game">Loser</th>' : '') +
+      '<th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="note">Sorted by playoff odds; the dashed line marks the last playoff spot. Odds come from ' +
       SIMS.toLocaleString() + ' simulations that apply every tiebreaker' + (D.reseed ? ', reseed the bracket each round' : '') +
       (D.roundLen.some(function (x) { return x > 1; }) ? ' and play multi-week rounds as combined totals' : '') + '.</p>';

@@ -235,6 +235,8 @@ def simulate(S, through=ALL, n=SIMS, seed=20260, live=None):
     gauss = rng.gauss
     seed_ct = [[0] * spots for _ in range(N)]
     po, bye, title, final, last, wins_sum = ([0] * N for _ in range(6))
+    has_ladder = N >= spots + tb.LOSER_POOL
+    in_lb, in_lgame, loser = ([0] * N for _ in range(3))
     cw_n, cw_in, cl_n, cl_in = ([0] * N for _ in range(4))
     K = len(nxt)
     root = [[[0, 0, 0, 0] for _ in range(K)] for _ in range(N)]
@@ -293,11 +295,22 @@ def simulate(S, through=ALL, n=SIMS, seed=20260, live=None):
             title[champ] += 1
             for f in finalists:
                 final[f] += 1
+        if has_ladder:
+            bottom = order[N - tb.LOSER_POOL:]
+            for t in bottom:
+                in_lb[t] += 1
+            lost, last_game = tb.run_loser_ladder(bottom, play)
+            loser[lost] += 1
+            for t in last_game:
+                in_lgame[t] += 1
 
     team = {}
     for i, tid in enumerate(ids):
         team[tid] = NS(playoff=po[i] / n, bye=bye[i] / n, title=title[i] / n, final=final[i] / n,
                        last=last[i] / n, seeds=[c / n for c in seed_ct[i]], proj_wins=wins_sum[i] / n,
+                       loser_bracket=in_lb[i] / n if has_ladder else None,
+                       loser_game=in_lgame[i] / n if has_ladder else None,
+                       loser=loser[i] / n if has_ladder else None,
                        if_win=cw_in[i] / cw_n[i] if cw_n[i] else None,
                        if_loss=cl_in[i] / cl_n[i] if cl_n[i] else None)
     rooting = {}
@@ -317,7 +330,67 @@ def simulate(S, through=ALL, n=SIMS, seed=20260, live=None):
                               swing=abs(ph - pa), p_good=max(ph, pa), p_bad=min(ph, pa)))
         rooting[tid] = sorted(lst, key=lambda x: -x.swing)
     return NS(n=n, team=team, rooting=rooting, next_week=next_week, next_games=[rem[i] for i in nxt],
-              spots=spots, byes=byes, ratings=R, through=through)
+              spots=spots, byes=byes, ratings=R, through=through, has_ladder=has_ladder)
+
+
+def loser_ladder(S, bottom):
+    """The loser bracket as it stands, from actual results where played.
+
+    bottom: the four bottom teams in seed order. Returns rounds of matches
+    [(label, a, b, game_or_None)] where a/b are Teams or None when still undecided,
+    plus the league loser (Team or None) and the last-place game."""
+    if len(bottom) < tb.LOSER_POOL:
+        return None
+    s7, s8, s9, s10 = bottom[-tb.LOSER_POOL:]
+
+    def find(a, b, rnd):
+        if a is None or b is None:
+            return None
+        week = S.reg_weeks + rnd
+        return next((g for g in S.games if g.week == week and g.involves(a.id) and g.involves(b.id)), None)
+
+    def result(a, b, g):
+        if g and g.played and g.winner:
+            w = S.by_id[g.winner]
+            return w, (b if w is a else a)
+        return None, None
+
+    g1, g2 = find(s7, s8, 1), find(s9, s10, 1)
+    w1, l1 = result(s7, s8, g1)
+    w2, l2 = result(s9, s10, g2)
+    g3, g4 = find(w1, w2, 2), find(l1, l2, 2)
+    w3, l3 = result(w1, w2, g3)
+    w4, l4 = result(l1, l2, g4)
+    g5, g6 = find(w3, w4, 3), find(l3, l4, 3)
+    _, lost = result(l3, l4, g6)
+    rounds = [
+        (1, [('Game 1', s7, s8, g1), ('Game 2', s9, s10, g2)]),
+        (2, [('Winners’ game', w1, w2, g3), ('Losers’ game', l1, l2, g4)]),
+        (3, [('7th-place game', w3, w4, g5), ('Last-place game', l3, l4, g6)]),
+    ]
+    return NS(rounds=rounds, loser=lost, last_game=g6, last_pair=(l3, l4))
+
+
+def bottom_teams(S):
+    """The four teams in (or headed for) the loser bracket, in seed order."""
+    n = len(S.teams)
+    if n < S.playoff_teams + tb.LOSER_POOL:
+        return []
+    if S.reg_done:
+        seeded = sorted((t for t in S.teams if t.seed), key=lambda t: t.seed)
+        if len(seeded) == n:
+            return seeded[-tb.LOSER_POOL:]
+    return [r.team for r in standings(S)][-tb.LOSER_POOL:]
+
+
+def league_loser(S):
+    """The season's league loser once decided (from ESPN's final ranking, else the ladder)."""
+    if S.complete:
+        last = next((t for t in S.teams if t.final_rank == len(S.teams)), None)
+        if last:
+            return last
+    lad = loser_ladder(S, bottom_teams(S)) if S.reg_done else None
+    return lad.loser if lad else None
 
 
 def sim_at(S, week):

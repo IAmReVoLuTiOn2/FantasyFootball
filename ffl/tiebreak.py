@@ -200,6 +200,32 @@ def bracket_order(size):
     return order
 
 
+LOSER_POOL = 4      # the bottom four teams play the loser bracket
+
+
+def run_loser_ladder(bottom, play):
+    """ESPN consolation ladder for the bottom four, as this league plays it:
+      Round 1: 7 v 8 (C1), 9 v 10 (C2)
+      Round 2: C1 winner v C2 winner (C3), C1 loser v C2 loser (C4)
+      Round 3: C3 winner v C4 winner (7th place, C5), C3 loser v C4 loser (last place, C6)
+    The loser of C6 is the league loser. bottom: the four teams in seed order (best first).
+    Returns (league_loser, (C6 team, C6 team))."""
+    if len(bottom) < LOSER_POOL:
+        return None, None
+    s7, s8, s9, s10 = bottom[-LOSER_POOL:]
+
+    def game(a, b, rnd):
+        w = play(a, b, rnd)
+        return w, (b if w == a else a)
+
+    w1, l1 = game(s7, s8, 1)
+    w2, l2 = game(s9, s10, 1)
+    _, l3 = game(w1, w2, 2)
+    _, l4 = game(l1, l2, 2)
+    _, loser = game(l3, l4, 3)
+    return loser, (l3, l4)
+
+
 def run_bracket(seeded, reseed, play):
     """seeded: teams in seed order. play(a, b, round_no) -> winner. Byes for top seeds.
 
