@@ -1,0 +1,69 @@
+name: Build and publish site
+
+# Rebuilds the site from ESPN and publishes it to GitHub Pages.
+# ESPN login comes from repository secrets (Settings > Secrets and variables > Actions):
+#   ESPN_LEAGUE_ID, ESPN_S2, ESPN_SWID   (optional: ESPN_SEASON)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:          # "Run workflow" button on the Actions tab
+  schedule:
+    # Times are UTC. Every morning, plus every 10 minutes during NFL game windows
+    # so the Live page and odds stay fresh. (GitHub may start scheduled runs a few minutes late.)
+    - cron: '0 11 * * *'          # daily refresh, ~6 AM Eastern
+    - cron: '*/10 17-23 * * 0'    # Sunday afternoon games
+    - cron: '*/10 0-4 * * 1'      # Sunday night games
+    - cron: '*/10 0-4 * * 2'      # Monday night games
+    - cron: '*/10 0-4 * * 5'      # Thursday night games
+    - cron: '*/10 17-23 * * 6'    # Saturday games (late season)
+    - cron: '*/10 0-4 * * 0'      # Saturday night games (late season)
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Build site from ESPN
+        env:
+          ESPN_LEAGUE_ID: ${{ secrets.ESPN_LEAGUE_ID }}
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+          ESPN_SEASON: ${{ secrets.ESPN_SEASON }}
+          TZ: America/New_York
+        run: |
+          if [ -z "$ESPN_LEAGUE_ID" ]; then
+            echo "::error::Add the ESPN_LEAGUE_ID, ESPN_S2 and ESPN_SWID repository secrets first (see README)."
+            exit 1
+          fi
+          python build.py
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

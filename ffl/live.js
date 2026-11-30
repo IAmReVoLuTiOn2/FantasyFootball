@@ -99,29 +99,56 @@
     $('lv-body').innerHTML = html;
   }
 
+  // 'server' (live_server.py on this computer) or 'static' (published site: live.json)
+  var source = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? null : 'static';
+
+  function updatedText(d) {
+    if (!d.updated_iso) return esc(d.updated);
+    var t = new Date(d.updated_iso);
+    var mins = Math.max(0, Math.round((Date.now() - t.getTime()) / 60000));
+    var clock = t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    var day = t.toDateString() === new Date().toDateString() ? '' : ' ' + t.toLocaleDateString([], { weekday: 'short' });
+    return esc(clock + day) + (mins < 1 ? ' (just now)' : mins < 120 ? ' (' + mins + ' min ago)' : '');
+  }
+
   function setStatus() {
     if (!data) return;
     var secs = Math.max(0, Math.round((nextAt - Date.now()) / 1000));
+    var tail;
+    if (!data.any_live) tail = ' · all games final';
+    else if (source === 'static') tail = ' · refreshes about every 10 minutes during games';
+    else tail = ' · next update in ' + secs + 's';
     $('lv-status').innerHTML = (data.offline ? '<span class="chip">Replay of last download</span> ' : '') +
-      'Updated ' + esc(data.updated) + (data.any_live ? ' · next update in ' + secs + 's' : ' · all games final');
+      'Updated ' + updatedText(data) + tail;
+  }
+
+  function show(d) {
+    $('lv-help').hidden = true;
+    $('lv-error').innerHTML = d.error ? '<div class="lv-err">Couldn’t refresh from ESPN: ' + esc(d.error) +
+      (d.games ? ' Showing the last scores that loaded.' : '') + '</div>' : '';
+    if (d.games) { data = d; render(); }
+    nextAt = Date.now() + POLL_MS;
+    setStatus();
+    timer = setTimeout(function () { load(false); }, POLL_MS);
+  }
+
+  function getJSON(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
   }
 
   function load(force) {
     clearTimeout(timer);
-    fetch('/api/live' + (force ? '?force=1' : ''), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (d) {
-        $('lv-error').innerHTML = d.error ? '<div class="lv-err">Couldn’t refresh from ESPN: ' + esc(d.error) +
-          (d.games ? ' Showing the last scores that loaded.' : '') + '</div>' : '';
-        if (d.games) { data = d; render(); }
-        nextAt = Date.now() + POLL_MS;
-        setStatus();
-        timer = setTimeout(function () { load(false); }, POLL_MS);
-      })
-      .catch(function () {
-        $('lv-help').hidden = false;
-        $('lv-status').textContent = 'Not connected';
-      });
+    var staticUrl = 'live.json?t=' + Date.now();
+    var attempt = source === 'static' ? getJSON(staticUrl)
+      : getJSON('/api/live' + (force ? '?force=1' : '')).then(function (d) { source = 'server'; return d; })
+          .catch(function () { return getJSON(staticUrl).then(function (d) { source = 'static'; return d; }); });
+    attempt.then(show).catch(function () {
+      $('lv-help').hidden = false;
+      $('lv-status').textContent = 'Not connected';
+    });
   }
 
   $('lv-refresh').addEventListener('click', function () { load(true); });

@@ -133,6 +133,7 @@ def payload(raw, S):
     odds.sort(key=lambda o: (-o['now']['po'], -o['now']['title']))
     return dict(
         updated=datetime.datetime.now().strftime('%I:%M:%S %p').lstrip('0'),
+        updated_iso=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         league=S.name, year=S.year, week=week,
         label=(f'Week {week}' if week <= S.reg_weeks else S.round_name(week).capitalize()),
         playoff_week=week > S.reg_weeks, reg_done=S.reg_done, spots=S.playoff_teams, byes=pre.byes,
