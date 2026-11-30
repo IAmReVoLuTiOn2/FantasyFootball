@@ -259,7 +259,13 @@ def season_recap(L, H, S, sim=None):
                                                         f'({unlucky.ap_w}-{unlucky.ap_l}) suggests'))
     tough = max(st, key=lambda r: r.pa)
     awards.append(('Toughest Schedule', tough.team, f'{f1(tough.pa)} points scored against them, most in the league'))
-    if S.reg_done:
+    lost_team = model.league_loser(S)
+    lad = model.loser_ladder(S, model.bottom_teams(S)) if lost_team else None
+    if lost_team:
+        g6 = lad.last_game if lad else None
+        opp = S.by_id[g6.other(lost_team.id)] if g6 and g6.involves(lost_team.id) else None
+        awards.append(('League Loser', lost_team, f'lost the last-place game to {opp.name}' if opp else 'lost the loser bracket'))
+    elif S.reg_done:
         awards.append(('Last Place', st[-1].team, f'{stories.rec_of(st[-1])}, {f1(st[-1].pf)} points'))
 
     # ---------------------------------------------------------- team capsules
@@ -284,6 +290,11 @@ def season_recap(L, H, S, sim=None):
             elif res == 'runner-up':
                 text = pick([f'One game short. A {stories.rec_of(r)} season ended in the title game.',
                              f'So close: the {ordinal(seed)} seed made the final and came up a win short.'], *ck)
+            elif lost_team and lost_team.id == t.id:
+                res = 'loser'
+                opp = S.by_id[lad.last_game.other(t.id)] if lad and lad.last_game and lad.last_game.involves(t.id) else None
+                text = (f'The {S.year} league loser. Went {stories.rec_of(r)}, landed in the loser bracket'
+                        + (f' and dropped the last-place game to {tlink(opp)}' if opp else '') + '. Enjoy the punishment.')
             elif res == 'missed':
                 if r.rank == n:
                     text = pick([f'Last place at {stories.rec_of(r)}. There’s always next year.',
@@ -297,7 +308,8 @@ def season_recap(L, H, S, sim=None):
             else:
                 text = pick([f'Made the playoffs as the {ordinal(seed)} seed and went out in the {res}.',
                              f'{_a(stories.rec_of(r)).capitalize()} regular season and a {res} exit as the {ordinal(seed)} seed.'], *ck)
-            tag = {'champion': '\U0001F3C6 Champion', 'runner-up': 'Runner-up', 'missed': 'Missed playoffs'}.get(res, f'Lost in {res}')
+            tag = {'champion': '\U0001F3C6 Champion', 'runner-up': 'Runner-up', 'missed': 'Missed playoffs',
+                   'loser': '\U0001F6BD League loser'}.get(res, f'Lost in {res}')
         else:
             o = sim.team[t.id] if sim else None
             text = ''
@@ -308,6 +320,8 @@ def season_recap(L, H, S, sim=None):
                     text = f'{ordinal(r.rank).capitalize()} at {stories.rec_of(r)}; the playoffs are out of reach.'
                 else:
                     text = f'{ordinal(r.rank).capitalize()} at {stories.rec_of(r)} with {pct(o.playoff)} playoff odds.'
+                if o.loser is not None and o.loser >= 0.05:
+                    text += f' {pct(o.loser)} chance of being the league loser.'
             if bw >= 3:
                 text += f' Best run: {numword(bw)} straight wins.'
             if r.luck >= 1.5:

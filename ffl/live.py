@@ -127,8 +127,8 @@ def payload(raw, S):
     for t in S.teams:
         a, b = pre.team[t.id], now.team[t.id]
         c = clin_pre[t.id]
-        odds.append(dict(id=t.id, pre=dict(po=a.playoff, bye=a.bye, title=a.title),
-                         now=dict(po=b.playoff, bye=b.bye, title=b.title),
+        odds.append(dict(id=t.id, pre=dict(po=a.playoff, bye=a.bye, title=a.title, loser=a.loser),
+                         now=dict(po=b.playoff, bye=b.bye, title=b.title, loser=b.loser),
                          clinched=c.clinched, eliminated=c.eliminated))
     odds.sort(key=lambda o: (-o['now']['po'], -o['now']['title']))
     return dict(

@@ -16,7 +16,7 @@ def build(L):
             o = owners[team.owner_id] = NS(
                 id=team.owner_id, name=team.owner, first=team.owner_first, team=team, seasons=[],
                 w=0, l=0, t=0, pf=0.0, pa=0.0, pw=0, pl=0, titles=[], runner_ups=[], playoffs=0,
-                last_places=[], reg_titles=[])
+                last_places=[], reg_titles=[], loser_years=[])
         o.name, o.first, o.team = team.owner, team.owner_first, team   # latest wins
         return o
 
@@ -27,9 +27,11 @@ def build(L):
             o = owner_of(r.team)
             seed = r.team.seed if S.reg_done and r.team.seed else (r.rank if S.reg_done else None)
             made = seed is not None and seed <= spots
+            lost = model.league_loser(S)
             o.seasons.append(NS(year=S.year, team=r.team, row=r, seed=seed, made_playoffs=made,
                                 finish=r.team.final_rank if S.complete else None,
-                                champ=S.champion == r.id, runner=S.runner_up == r.id, season=S))
+                                champ=S.champion == r.id, runner=S.runner_up == r.id,
+                                loser=bool(lost and lost.id == r.id), season=S))
             o.w += r.w; o.l += r.l; o.t += r.t; o.pf += r.pf; o.pa += r.pa
             if made:
                 o.playoffs += 1
@@ -38,6 +40,9 @@ def build(L):
             if S.runner_up:
                 owner_of(S.by_id[S.runner_up]).runner_ups.append(S.year)
             owner_of(st[-1].team).last_places.append(S.year)
+        lost = model.league_loser(S)
+        if lost:
+            owner_of(lost).loser_years.append(S.year)
         if S.reg_done:
             owner_of(st[0].team).reg_titles.append(S.year)
         for g in S.games:
@@ -123,9 +128,19 @@ def build(L):
             champions.append(NS(year=S.year, team=c, owner=owners[c.owner_id], runner=ru,
                                 runner_owner=owners[ru.owner_id] if ru else None, game=tg, season=S))
 
+    losers = []
+    for S in reversed(L.seasons):
+        lost = model.league_loser(S)
+        if not lost:
+            continue
+        lad = model.loser_ladder(S, model.bottom_teams(S))
+        game = lad.last_game if lad else None
+        opp = S.by_id[game.other(lost.id)] if game and game.involves(lost.id) else None
+        losers.append(NS(year=S.year, team=lost, owner=owners[lost.owner_id], opp=opp, game=game, season=S))
+
     ranked = sorted(owners.values(), key=lambda o: (-len(o.titles), -o.pct))
     return NS(owners=owners, ranked=ranked, h2h=h2h, games=games, records=records,
-              champions=champions, streaks=streaks)
+              champions=champions, losers=losers, streaks=streaks)
 
 
 def series(H, a_owner, b_owner):

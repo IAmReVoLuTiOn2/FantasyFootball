@@ -385,6 +385,17 @@ a.card:hover { border-color: var(--accent); color: inherit; }
 .recap-card .more { margin-top: auto; }
 @media (max-width: 600px) { .rc-games { grid-template-columns: 1fr; gap: 2px; } .rc-games dd { margin-bottom: 8px; } }
 
+/* loser bracket */
+.bar.shame i { background: #8a6d3b; }
+.lb-label { font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  padding: 6px 10px 0; }
+.bk-t.lose { color: var(--bad); font-weight: 700; }
+.bk-m.lb-last { border: 2px solid #8a6d3b; }
+.lb-champ .bk-m { border: 2px solid var(--bad); }
+.lb-odds { font-size: 12px; font-variant-numeric: tabular-nums; }
+.loser-card { border-top-color: #8a6d3b; }
+.trophies .trophy.shame { background: color-mix(in srgb, #8a6d3b 20%, transparent); }
+
 /* tiebreakers */
 .tb-steps { margin: 0 0 10px; padding-left: 22px; font-size: 15px; }
 .tb-steps li { padding: 4px 0; }

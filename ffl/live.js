@@ -17,10 +17,11 @@
     if (p < 0.005) return '<1%';
     return Math.round(p * 100) + '%';
   }
-  function delta(a, b) {
+  function delta(a, b, badIfUp) {
     var d = Math.round((b - a) * 100);
     if (!d) return '<span class="dim">–</span>';
-    return '<span class="' + (d > 0 ? 'pos' : 'neg') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '</span>';
+    var good = badIfUp ? d < 0 : d > 0;
+    return '<span class="' + (good ? 'pos' : 'neg') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '</span>';
   }
   function T(id) { return data.teams[id]; }
   function tlink(id) { return '<a href="' + T(id).href + '">' + esc(T(id).name) + '</a>'; }
@@ -71,15 +72,19 @@
         '<div class="lv-field"><small>Playoff seeds if it ends now</small><div class="pm-seeds">' + field + '</div></div></div></section>';
     }
 
+    var hasLoser = d.odds.length && d.odds[0].now.loser != null;
     var rows = d.odds.map(function (o) {
       var sure = o.clinched || o.eliminated;
       return '<tr><td><div class="tcell">' + T(o.id).badge + '<div>' + tlink(o.id) + '<small>' + esc(T(o.id).record) + '</small></div></div></td>' +
         (d.reg_done ? '' : '<td class="num dim">' + pct(o.pre.po, sure) + '</td><td class="num"><b>' + pct(o.now.po, sure) + '</b></td><td class="num">' + delta(o.pre.po, o.now.po) + '</td>') +
         (d.byes && !d.reg_done ? '<td class="num">' + pct(o.now.bye) + '</td>' : '') +
-        '<td class="num dim">' + pct(o.pre.title) + '</td><td class="num"><b>' + pct(o.now.title) + '</b></td><td class="num">' + delta(o.pre.title, o.now.title) + '</td></tr>';
+        '<td class="num dim">' + pct(o.pre.title) + '</td><td class="num"><b>' + pct(o.now.title) + '</b></td><td class="num">' + delta(o.pre.title, o.now.title) + '</td>' +
+        (hasLoser ? '<td class="num dim">' + pct(o.pre.loser) + '</td><td class="num"><b>' + pct(o.now.loser) + '</b></td><td class="num">' +
+          delta(o.pre.loser, o.now.loser, true) + '</td>' : '') + '</tr>';
     }).join('');
     var head = '<tr><th>Team</th>' + (d.reg_done ? '' : '<th>Playoffs before</th><th>Now</th><th>Δ</th>') +
-      (d.byes && !d.reg_done ? '<th>Bye now</th>' : '') + '<th>Title before</th><th>Now</th><th>Δ</th></tr>';
+      (d.byes && !d.reg_done ? '<th>Bye now</th>' : '') + '<th>Title before</th><th>Now</th><th>Δ</th>' +
+      (hasLoser ? '<th>League loser before</th><th>Now</th><th>Δ</th>' : '') + '</tr>';
     var movers = d.odds.slice().sort(function (a, b) {
       return Math.abs(b.now.po - b.pre.po) - Math.abs(a.now.po - a.pre.po);
     }).filter(function (o) { return Math.abs(o.now.po - o.pre.po) >= 0.03; }).slice(0, 3);
