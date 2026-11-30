@@ -98,7 +98,8 @@ def build(L):
         return NS(x=x, team=t, opp=opp, score=g.score_of(t.id), opp_score=g.score_of(opp.id),
                   owner=owners[t.owner_id])
 
-    sides = [side(x, t) for x in games for t in (x.home, x.away)]
+    # single-game records only count one-week matchups (a two-week final would swamp them)
+    sides = [side(x, t) for x in games if x.season.weeks_in(x.week) == 1 for t in (x.home, x.away)]
     wins = [s for s in sides if s.x.game.winner == s.team.id]
     season_rows = [NS(owner=owners[r.team.owner_id], team=r.team, year=S.year, row=r)
                    for S in L.seasons for r in model.standings(S) if r.gp]
