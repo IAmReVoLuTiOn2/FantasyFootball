@@ -32,6 +32,7 @@ def layout(ctx, title, body, active=''):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>{esc(title)} · {esc(L.name)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -950,6 +951,8 @@ def build(L, out_dir, log=print):
     shutil.copy(os.path.join(HERE, 'style.css'), os.path.join(out_dir, 'style.css'))
     shutil.copy(os.path.join(HERE, 'machine.js'), os.path.join(out_dir, 'machine.js'))
     shutil.copy(os.path.join(HERE, 'live.js'), os.path.join(out_dir, 'live.js'))
+    with open(os.path.join(out_dir, 'robots.txt'), 'w', encoding='utf-8') as fh:
+        fh.write('User-agent: *\nDisallow: /\n')
 
     pages = {'index.html': page_home(ctx), 'standings.html': page_standings(ctx), 'rankings.html': page_rankings(ctx),
              'odds.html': page_odds(ctx), 'playoffs.html': page_playoffs(ctx), 'history.html': page_history(ctx),

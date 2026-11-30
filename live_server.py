@@ -53,8 +53,10 @@ class LiveState:
                     raise espn.FetchError('No downloaded data yet. Run update.bat once first.')
                 raw = raws[max(raws)]
             else:
-                with open(CONFIG, encoding='utf-8-sig') as fh:
-                    raw = espn.fetch_current(json.load(fh), RAW_DIR)
+                cfg = espn.load_config(CONFIG)
+                if cfg is None:
+                    raise espn.FetchError('No config.json found.')
+                raw = espn.fetch_current(cfg, RAW_DIR)
             for fn in (model.ratings, model.standings, model.simulate, model.clinch, model.power_rankings):
                 fn.cache_clear()          # each refresh is a new season object; don't keep old ones around
             self.payload = live.payload(raw, espn.normalize(raw))
@@ -91,7 +93,7 @@ def main():
     ap.add_argument('--no-open', action='store_true', help="don't open the browser")
     args = ap.parse_args()
 
-    if not args.offline and not os.path.exists(CONFIG):
+    if not args.offline and espn.load_config(CONFIG) is None:
         print('No config.json yet. See README.md.')
         return 1
     if not os.path.exists(os.path.join(SITE_DIR, 'live.html')):

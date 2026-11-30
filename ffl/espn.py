@@ -79,6 +79,20 @@ def fetch_league(cfg, raw_dir, log=print):
             log(f'  skipped {year}: {e}')
 
 
+def load_config(path):
+    """League settings from environment variables (used by GitHub Actions secrets) or config.json.
+
+    Environment: ESPN_LEAGUE_ID, ESPN_S2, ESPN_SWID, optional ESPN_SEASON. Returns None if neither exists."""
+    env = os.environ
+    if env.get('ESPN_LEAGUE_ID'):
+        return {'leagueId': env['ESPN_LEAGUE_ID'].strip(), 'season': (env.get('ESPN_SEASON') or '').strip() or None,
+                'espn_s2': (env.get('ESPN_S2') or '').strip(), 'swid': (env.get('ESPN_SWID') or '').strip()}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8-sig') as fh:
+            return json.load(fh)
+    return None
+
+
 def parse_config(cfg):
     league_id = str(cfg.get('leagueId', '')).strip()
     if not league_id.isdigit():

@@ -12,7 +12,7 @@ import pathlib
 import sys
 import webbrowser
 
-from ffl import espn, sample, site
+from ffl import espn, live, sample, site
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW_DIR = os.path.join(ROOT, 'data', 'raw')
@@ -32,12 +32,11 @@ def main():
             raws, is_sample = sample.generate(), True
         else:
             if not args.offline:
-                if not os.path.exists(CONFIG):
+                cfg = espn.load_config(CONFIG)
+                if cfg is None:
                     print('No config.json yet. Copy config.example.json to config.json and fill it in '
                           '(see README.md), or run:  python build.py --sample')
                     return 1
-                with open(CONFIG, encoding='utf-8-sig') as fh:
-                    cfg = json.load(fh)
                 espn.fetch_league(cfg, RAW_DIR)
             raws, is_sample = espn.load_raw(RAW_DIR), False
             if not raws:
@@ -49,6 +48,12 @@ def main():
         return 1
 
     index = site.build(league, OUT_DIR)
+    if not is_sample:
+        # snapshot of live scores + odds for the Live page when the site is hosted without the live server
+        year = max(raws)
+        snap = live.payload(raws[year], espn.normalize(raws[year]))
+        with open(os.path.join(OUT_DIR, 'live.json'), 'w', encoding='utf-8') as fh:
+            json.dump(snap, fh, separators=(',', ':'))
     print(f'Done. Open {index}')
     if args.open:
         webbrowser.open(pathlib.Path(index).as_uri())

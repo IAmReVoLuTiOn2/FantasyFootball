@@ -29,6 +29,31 @@ Run `update.bat` whenever you want fresh data, e.g. Tuesday morning after the we
 Past seasons are downloaded once and cached in `data/raw/`; `python build.py --offline` rebuilds
 from that cache without contacting ESPN.
 
+## Publishing the site for the league (free, GitHub Pages)
+
+GitHub rebuilds the site from ESPN on a schedule and hosts it at
+`https://<your-github-name>.github.io/FantasyFootball/`. Your ESPN cookies live in GitHub's encrypted
+secrets; they are never in the code or the published pages.
+
+One-time setup on github.com, in this repository:
+
+1. **Settings > Secrets and variables > Actions > New repository secret**, and add:
+   - `ESPN_LEAGUE_ID` – your league ID
+   - `ESPN_S2` – the espn_s2 cookie
+   - `ESPN_SWID` – the SWID cookie, including the curly braces
+2. **Settings > Pages > Build and deployment > Source: GitHub Actions**.
+3. **Actions > Build and publish site > Run workflow** (or just push to `main`).
+
+After that it rebuilds by itself every morning and every 10 minutes during NFL game windows
+(`.github/workflows/publish.yml`). The Live page on the published site shows those 10-minute snapshots;
+`live.bat` on your computer still gives minute-by-minute updates. Everything else, including the
+Playoff Machine, works the same as locally.
+
+Good to know:
+- Anyone with the link can see the site (owner names included); search engines are told not to list it.
+- When your ESPN cookies expire, the run fails and GitHub emails you. Update the two cookie secrets.
+- GitHub pauses scheduled runs after 60 days without a commit; re-enable from the Actions tab.
+
 ## Live scores during the week
 
 Double-click **live.bat**. It starts a small server on your computer (only reachable from this
